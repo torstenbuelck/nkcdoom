@@ -1,0 +1,25 @@
+--- a/g_game.c
++++ b/g_game.c
+@@ -206,6 +206,10 @@
+ 
+ static ticcmd_t netcmd;
+ 
++#if defined NKC
++void I_MouseTiccmd(ticcmd_t *cmd, int16_t *forward, int16_t speed);
++#endif
++
+ void G_BuildTiccmd(void)
+ {
+     static int16_t     turnheld = 0;       // for accelerative turning
+@@ -274,6 +278,11 @@
+         netcmd.buttons |= BT_USE;
+     }
+ 
++#if defined NKC
++    // NKC: Maus (Drehen, Tasten); fügt zu forward und netcmd hinzu
++    I_MouseTiccmd(&netcmd, &forward, speed);
++#endif
++
+     if(gamekeydown[key_weapon_up])
+         newweapon = P_WeaponCycleUp(&_g_player);
+     else if(gamekeydown[key_weapon_down])

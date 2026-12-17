@@ -1,0 +1,23 @@
+--- a/d_main.c
++++ b/d_main.c
+@@ -139,12 +139,20 @@
+ //  draw current display, possibly wiping it from the previous
+ //
+ 
++#if defined NKC
++#include "nkc_perf.h"
++#endif
++
+ gamestate_t wipegamestate = GS_DEMOSCREEN; // wipegamestate can be set to -1 to force a wipe on the next draw
+ 
+ static void D_Display (void)
+ {
+     static gamestate_t oldgamestate = GS_LEVEL;
+ 
++#if defined NKC
++    nkc_perf_mark(PERF_RENDER);
++#endif
++
+     boolean wipe;
+ 
+     if (nodrawers)                    // for comparative timing / profiling

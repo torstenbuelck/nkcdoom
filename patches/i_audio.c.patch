@@ -1,0 +1,26 @@
+--- a/i_audio.c
++++ b/i_audio.c
+@@ -61,6 +61,11 @@
+ 
+ #define MAX_CHANNELS    1
+ 
++#if defined NKC
++// NKC: digitale Effekte mit der Lautstärke von Doom (nkc/i_nkc.c)
++void DMX_PlayVol(sfxenum_t id, int16_t vol);
++#endif
++
+ 
+ int16_t I_StartSound(sfxenum_t id, int16_t channel, int16_t vol, int16_t sep)
+ {
+@@ -79,7 +84,11 @@
+ //	 || id == sfx_sawidl)
+ //		return -1;
+ 
++#if defined NKC
++	DMX_PlayVol(id, vol);
++#else
+ 	DMX_Play(id);
++#endif
+ 
+ 	return channel;
+ }
