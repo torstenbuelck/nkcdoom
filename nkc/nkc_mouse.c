@@ -33,6 +33,7 @@
 #include "d_event.h"
 
 #include "nkc_mouse.h"
+#include "nkc_joy.h"
 #include "nkc_timer.h"
 
 #define NKC_IO(port)  (*(volatile uint8_t *)((0xFFFFFF00UL | (uint32_t)(port)) * 2UL))
@@ -94,6 +95,8 @@ int nkc_mouse_enabled(void)
 
 void I_MouseTiccmd(ticcmd_t *cmd, int16_t *forward, int16_t speed)
 {
+	nkc_joy_ticcmd(cmd, forward, speed);     /* Joystick an der IOE (nkc_joy.c) */
+
 	if (!enabled)
 		return;
 

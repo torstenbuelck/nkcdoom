@@ -27,4 +27,8 @@ void nkc_video_show(int page);
 void nkc_video_setrgb(int index, uint8_t r, uint8_t g, uint8_t b);
 int  nkc_video_clut_9bit(void);   /* älterer Bitstream: CLUT nur mit 9 Bit */
 
+/* in nkc/i_nkcv.c: Speicher für die Paartabelle des Umsetzens (0 = keine), aus I_ZoneBase */
+uint32_t nkc_vw_reserve(void);
+void nkc_vw_memory(void *p);
+
 #endif

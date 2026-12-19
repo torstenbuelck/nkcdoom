@@ -47,6 +47,7 @@
 #include "globdata.h"
 
 #include "nkc_perf.h"
+#include "nkc_seg.h"
 #include "nkc_timer.h"
 #include "nkc_video.h"
 
@@ -96,12 +97,46 @@ static uint8_t *_s_screen;                             /* Seitenanfang der Zeich
 #error unsupported VIEWWINDOWWIDTH value
 #endif
 
-static uint8_t viewwindow[VW_STRIDE * VIEWWINDOWHEIGHT];
+/* global: nkc/nkc_segloop.S zeichnet Boden und Decke selbst hinein; ausgerichtet, das
+ * Umsetzen liest mit der Paartabelle Wörter */
+uint8_t viewwindow[VW_STRIDE * VIEWWINDOWHEIGHT] __attribute__((aligned(4)));
+_Static_assert(VW_STRIDE == NKC_VW_STRIDE && (1 << NKC_VW_LOG) == VW_STRIDE, "nkc_seg.h");
 
 /* Colormap-Byte → 4 Bildpunkte (Langwort), Phase 0: H L H L, Phase 1: L H L H */
 static uint32_t lut[2][256];
 /* für doppelte Zeilen beide Phasen nebeneinander: lut2[p][b] = lut[p][b], lut[p ^ 1][b] */
 static uint32_t lut2[2][256][2];
+
+#if defined(__mc68020__) && VIEWWINDOWWIDTH == 120 && !defined(NO_PAIRLUT)
+/*
+ * Paartabelle (19.12.2026, nur 68020 und Sicht 120): zwei Sichtpixel als ein Wort w = a·256 + b
+ * → { lut[0][a], lut[0][b], lut[1][a], lut[1][b] }, 1 MB (Platz aus I_ZoneBase). Ein Zugriff
+ * (movem.l, 4 Langwörter) statt zweier je Pixelpaar. Bei Sicht 60 kostete das Umsetzen 13,7 ms,
+ * bei Sicht 120 mit doppelt so vielen Zugriffen und gleich vielen geschriebenen Bytes 19,2 ms.
+ * make EXTRA=-DNO_PAIRLUT schaltet sie ab (Vergleich).
+ */
+#define PAIRLUT
+#define PAIRLUT_BYTES (65536L * 16)
+static uint32_t (*lutp)[4];
+#endif
+
+uint32_t nkc_vw_reserve(void)
+{
+#ifdef PAIRLUT
+	return PAIRLUT_BYTES;
+#else
+	return 0;
+#endif
+}
+
+void nkc_vw_memory(void *p)
+{
+#ifdef PAIRLUT
+	lutp = p;
+#else
+	(void)p;
+#endif
+}
 
 /* Bitebenen → Bytes: je Ebene und Halbbyte (4 Pixel, je doppelt) zwei Langwörter */
 static uint32_t c2p[4][16][2];
@@ -200,6 +235,17 @@ void I_InitGraphicsHardwareSpecificCode(void)
 		lut2[1][b][0] = lut[1][b];
 		lut2[1][b][1] = lut[0][b];
 	}
+#ifdef PAIRLUT
+	if (lutp)
+		for (uint32_t w = 0; w < 65536; w++)
+		{
+			uint16_t a = w >> 8, b = w & 255;
+			lutp[w][0] = lut[0][a];
+			lutp[w][1] = lut[0][b];
+			lutp[w][2] = lut[1][a];
+			lutp[w][3] = lut[1][b];
+		}
+#endif
 
 	for (int plane = 0; plane < 4; plane++)
 		for (int n = 0; n < 16; n++)
@@ -372,6 +418,50 @@ static void convert_one(const uint8_t *s, uint32_t *d, const uint32_t *t)
 
 #endif
 
+#ifdef PAIRLUT
+/*
+ * Mit der Paartabelle: je Wort (zwei Sichtpixel) lea + movem.l statt zweimal move.b + movem.l.
+ * Der Index ist 16 Bit ohne Vorzeichen (oberes Wort von d0 bleibt 0), Eintrag 16 Byte:
+ * lea t + 8·w, dann + 8·w. Doppelte Zeile: d0 bekommt Phase 0, d1 Phase 1.
+ */
+static void convert_dblp(const uint8_t *s, uint32_t *d0, uint32_t *d1, const uint32_t (*t)[4])
+{
+	const void *tmp;
+	__asm__ volatile(
+		"	moveq #0,%%d0\n"
+		"	.rept " STR(VIEWWINDOWWIDTH / 2) "\n"
+		"	move.w (%0)+,%%d0\n"
+		"	lea 0(%4,%%d0.l*8),%3\n"
+		"	movem.l 0(%3,%%d0.l*8),%%d1-%%d4\n"
+		"	move.l %%d1,(%1)+\n"
+		"	move.l %%d2,(%1)+\n"
+		"	move.l %%d3,(%2)+\n"
+		"	move.l %%d4,(%2)+\n"
+		"	.endr\n"
+		: "+a" (s), "+a" (d0), "+a" (d1), "=&a" (tmp)
+		: "a" (t)
+		: "d0", "d1", "d2", "d3", "d4", "cc", "memory");
+}
+
+/* einfache Zeile, t = Paartabelle + 2 · Phase (Langwörter) */
+static void convert_onep(const uint8_t *s, uint32_t *d, const uint32_t *t)
+{
+	const void *tmp;
+	__asm__ volatile(
+		"	moveq #0,%%d0\n"
+		"	.rept " STR(VIEWWINDOWWIDTH / 2) "\n"
+		"	move.w (%0)+,%%d0\n"
+		"	lea 0(%3,%%d0.l*8),%2\n"
+		"	movem.l 0(%2,%%d0.l*8),%%d1-%%d2\n"
+		"	move.l %%d1,(%1)+\n"
+		"	move.l %%d2,(%1)+\n"
+		"	.endr\n"
+		: "+a" (s), "+a" (d), "=&a" (tmp)
+		: "a" (t)
+		: "d0", "d1", "d2", "cc", "memory");
+}
+#endif
+
 #if !defined(__mc68020__)
 /* eine Doom-Zeile in zwei Bildzeilen (d: Phase p, d2: Phase p ^ 1), t = lut2[p] */
 static void convert_dbl000(const uint8_t *s, uint32_t *d, uint32_t *d2, const uint32_t *t)
@@ -497,6 +587,24 @@ void I_FinishViewWindow(void)
 #endif
 
 	const uint8_t *s = viewwindow;
+#ifdef PAIRLUT
+	if (lutp)
+		for (int16_t y = 0; y < VIEWWINDOWHEIGHT; y++, s += VW_STRIDE)
+		{
+			uint32_t *d = (uint32_t *)(_s_screen + rowoff[y]);
+			if (rowdbl[y])
+			{
+				/* Zeile d hat Phase rowpar[y], die darüber die andere */
+				if (rowpar[y])
+					convert_dblp(s, d - LLINE, d, lutp);
+				else
+					convert_dblp(s, d, d - LLINE, lutp);
+			}
+			else
+				convert_onep(s, d, lutp[0] + 2 * rowpar[y]);
+		}
+	else
+#endif
 	for (int16_t y = 0; y < VIEWWINDOWHEIGHT; y++, s += VW_STRIDE)
 	{
 		uint32_t *d = (uint32_t *)(_s_screen + rowoff[y]);

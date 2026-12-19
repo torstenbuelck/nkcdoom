@@ -19,7 +19,155 @@
  static uint8_t viewangletox(int16_t va)
  {
  #ifdef RANGECHECK
-@@ -1177,7 +1189,7 @@
+@@ -428,7 +440,7 @@
+ angle_t  viewangle;
+ static angle16_t viewangle16;
+ 
+-static byte solidcol[VIEWWINDOWWIDTH];
++static byte solidcol[VIEWWINDOWWIDTH] __attribute__((aligned(4)));
+ 
+ static const seg_t     __far* curline;
+ static side_t    __far* sidedef;
+@@ -437,7 +449,50 @@
+ static sector_t  __far* backsector;
+ static drawseg_t *ds_p;
+ 
+-#if defined FLAT_SPAN
++#if defined NKC_SEGASM && !defined PERF3D && !defined FLAT_WALL && defined FLAT_SPAN
++// NKC: R_RenderSegLoop in Assembler (nkc/nkc_segloop.S). Dooms Variablen der Schleife liegen
++// gleich im Block nkc_seg (nkc/nkc_seg.h), dann braucht die Hülle nichts zu kopieren.
++#define NKC_SEGVARS
++#include "nkc_seg.h"
++#include "nkc_spr.h"
++nkc_seg_t nkc_seg = {
++    .ceilclip = ceilingclip, .floorclip = floorclip, .solidcol = solidcol,
++    .tan3 = finetangentTable_part_3, .tan4 = finetangentTable_part_4
++};
++#include <stddef.h>
++_Static_assert(offsetof(nkc_seg_t, dc) == S_DC && sizeof(draw_column_vars_t) == DC_SIZE, "nkc_seg dc");
++_Static_assert(offsetof(draw_column_vars_t, yl) == DC_YL && offsetof(draw_column_vars_t, fracstep) == DC_FRACSTEP
++               && offsetof(draw_column_vars_t, texturemid) == DC_TEXMID && offsetof(draw_column_vars_t, source) == DC_SOURCE
++               && offsetof(draw_column_vars_t, colormap) == DC_COLORMAP, "nkc_seg dcvars");
++_Static_assert(offsetof(nkc_seg_t, stopx) == S_STOPX && offsetof(nkc_seg_t, variant) == S_VARIANT
++               && offsetof(nkc_seg_t, ceilcolor) == S_CEILCOLOR && offsetof(nkc_seg_t, centerangle) == S_CENTERANG
++               && offsetof(nkc_seg_t, distance) == S_DISTANCE && offsetof(nkc_seg_t, masked) == S_MASKED
++               && offsetof(nkc_seg_t, x) == S_X && offsetof(nkc_seg_t, topfrac) == S_TOPFRAC
++               && offsetof(nkc_seg_t, pixlowstep) == S_PIXLOWST && offsetof(nkc_seg_t, ceilclip) == S_CEILCLIP
++               && offsetof(nkc_seg_t, tan4) == S_TAN4 && offsetof(nkc_seg_t, mid) == S_MIDTIER
++               && offsetof(nkc_seg_t, bot) == S_BOTTIER && sizeof(nkc_seg_t) == S_SIZE
++               && offsetof(nkc_tier_t, mapbase) == TIER_MAPBASE && offsetof(nkc_tier_t, texmid) == TIER_TEXMID
++               && sizeof(nkc_tier_t) == TIER_SIZE, "nkc_seg");
++#define floorplane_color    nkc_seg.floorcolor
++#define ceilingplane_color  nkc_seg.ceilcolor
++#define rw_distance         nkc_seg.distance
++#define rw_stopx            nkc_seg.stopx
++#define rw_scale            nkc_seg.scale
++#define rw_scalestep        nkc_seg.scalestep
++#define rw_midtexturemid    nkc_seg.mid.texmid
++#define rw_toptexturemid    nkc_seg.top.texmid
++#define rw_bottomtexturemid nkc_seg.bot.texmid
++#define rw_centerangle      nkc_seg.centerangle
++#define rw_offset           nkc_seg.offset
++#define topfrac             nkc_seg.topfrac
++#define topstep             nkc_seg.topstep
++#define bottomfrac          nkc_seg.bottomfrac
++#define bottomstep          nkc_seg.bottomstep
++#define pixhigh             nkc_seg.pixhigh
++#define pixlow              nkc_seg.pixlow
++#define pixhighstep         nkc_seg.pixhighstep
++#define pixlowstep          nkc_seg.pixlowstep
++#elif defined FLAT_SPAN
+ static int16_t floorplane_color;
+ static int16_t ceilingplane_color;
+ #else
+@@ -448,12 +503,18 @@
+ static angle16_t             rw_angle1;
+ 
+ static angle16_t         rw_normalangle; // angle to line origin
++#ifndef NKC_SEGVARS
+ static int16_t         rw_distance;
++#endif
+ 
++#ifndef NKC_SEGVARS
+ static int16_t      rw_stopx;
++#endif
+ 
++#ifndef NKC_SEGVARS
+ static fixed_t  rw_scale;
+ static fixed_t  rw_scalestep;
++#endif
+ 
+ static int32_t      worldtop;
+ static int32_t      worldbottom;
+@@ -468,9 +529,11 @@
+ static const texture_t __far* texbottomtexture;
+ static const texture_t __far* texmidtexture;
+ 
++#ifndef NKC_SEGVARS
+ static fixed_t  rw_midtexturemid;
+ static fixed_t  rw_toptexturemid;
+ static fixed_t  rw_bottomtexturemid;
++#endif
+ 
+ const uint8_t fullcolormap[256 * 34];
+ const uint8_t* fixedcolormap;
+@@ -483,8 +546,10 @@
+ static fixed_t spryscale;
+ static fixed_t sprtopscreen;
+ 
++#ifndef NKC_SEGVARS
+ static angle16_t  rw_centerangle;
+ static int16_t  rw_offset;
++#endif
+ static int16_t      rw_lightlevel;
+ 
+ static int16_t      *maskedtexturecol; // dropoff overflow
+@@ -494,6 +559,7 @@
+ int16_t       __far* texturetranslation;
+ 
+ 
++#ifndef NKC_SEGVARS
+ static fixed_t  topfrac;
+ static fixed_t  topstep;
+ static fixed_t  bottomfrac;
+@@ -504,6 +570,7 @@
+ 
+ static fixed_t  pixhighstep;
+ static fixed_t  pixlowstep;
++#endif
+ 
+ static int32_t      worldhigh;
+ static int32_t      worldlow;
+@@ -1158,6 +1225,28 @@
+ 
+     patch = W_GetLumpByNum(vis->lump_num);
+ 
++#if defined NKC_SEGVARS
++    // NKC: Spaltenschleife samt R_DrawMaskedColumn/R_DrawColumnSprite in Assembler (nkc/nkc_sprite.S)
++    if (colfunc == R_DrawColumnSprite)
++    {
++        nkc_spr_t sp;
++        sp.patch = patch;
++        sp.colormap = dcvars.colormap;
++        sp.frac = frac;
++        sp.xiscale = vis->xiscale;
++        sp.topscreen = sprtopscreen;
++        sp.scale = spryscale;
++        sp.fclip = mfloorclip;
++        sp.cclip = mceilingclip;
++        sp.x = vis->x1;
++        sp.fracstep = dcvars.fracstep;
++        sp.b7 = dcvars.texturemid >> COLEXTRABITS;
++        nkc_vissprite(&sp);
++        Z_ChangeTagToCache(patch);
++        return;
++    }
++#endif
++
+     dcvars.x = vis->x1;
+ 
+     while (dcvars.x < VIEWWINDOWWIDTH)
+@@ -1177,7 +1266,7 @@
  }
  
  
@@ -28,7 +176,7 @@
  {
  	const uint8_t patchcount = texture->patchcount;
  
-@@ -1213,7 +1225,7 @@
+@@ -1213,7 +1302,7 @@
  // R_RenderMaskedSegRange
  //
  
@@ -37,7 +185,7 @@
  {
  	draw_column_vars_t dcvars;
  	int16_t texnum;
-@@ -1318,7 +1330,7 @@
+@@ -1318,7 +1407,7 @@
  // R_DrawSprite
  //
  
@@ -46,7 +194,7 @@
  {
      int16_t x;
      int16_t* clipbot = floorclip;
-@@ -1424,7 +1436,7 @@
+@@ -1424,7 +1513,7 @@
  #define BASEXCENTER (SCREENWIDTH_VGA  / 2)
  #define BASEYCENTER (SCREENHEIGHT_VGA / 2L)
  
@@ -55,7 +203,7 @@
  {
      int16_t           x1, x2;
      uint32_t hl;
-@@ -1500,7 +1512,7 @@
+@@ -1500,7 +1589,7 @@
  // R_DrawPlayerSprites
  //
  
@@ -64,7 +212,7 @@
  {
  
    int16_t i, lightlevel = _g_player.mo->subsector->sector->lightlevel;
-@@ -1543,7 +1555,7 @@
+@@ -1543,7 +1632,7 @@
  static vissprite_t vissprites[MAXVISSPRITES];
  static vissprite_t* vissprite_ptrs[MAXVISSPRITES];
  
@@ -73,7 +221,7 @@
  {
      int16_t i = num_vissprite;
  
-@@ -1560,7 +1572,7 @@
+@@ -1560,7 +1649,7 @@
  // R_DrawMasked
  //
  
@@ -82,7 +230,7 @@
  {
      drawseg_t *ds;
      drawseg_t* drawsegs = _s_drawsegs;
-@@ -1645,7 +1657,7 @@
+@@ -1645,7 +1734,7 @@
  
  #define SPR_FLIPPED(s, r) (s->flipmask & (1 << r))
  
@@ -91,7 +239,7 @@
  {
      const fixed_t fx = thing->x;
      const fixed_t fy = thing->y;
-@@ -1793,7 +1805,7 @@
+@@ -1793,7 +1882,7 @@
  // During BSP traversal, this adds sprites by sector.
  //
  // killough 9/18/98: add lightlevel as parameter, fixing underwater lighting
@@ -100,7 +248,7 @@
  {
    sector_t __far* sec=subsec->sector;
    mobj_t __far* thing;
-@@ -1819,7 +1831,7 @@
+@@ -1819,7 +1908,7 @@
  #if defined FLAT_WALL
  #define R_DrawSegTextureColumn(w,x,y,z) R_DrawColumnFlat(x,z)
  #else
@@ -109,7 +257,7 @@
  {
      while (patch->topdelta != 0xff)
      {
-@@ -1882,7 +1894,7 @@
+@@ -1882,7 +1971,7 @@
  }
  
  
@@ -118,7 +266,7 @@
  {
      uint16_t colmask = 0xfffc;
  
-@@ -1941,6 +1953,29 @@
+@@ -1941,6 +2030,29 @@
  
  static void R_DrawSegTextureColumn(const texture_t __far* tex, int16_t texture, int16_t texcolumn, draw_column_vars_t* dcvars)
  {
@@ -148,7 +296,7 @@
      if (!tex->overlapped)
      {
          int16_t patch_num;
-@@ -1957,6 +1992,7 @@
+@@ -1957,6 +2069,7 @@
              const column_t __far* column = (const column_t __far*) ((const byte __far*)patch + patch->columnofs[x_c]);
  
              dcvars->source = (const byte __far*)column + 3;
@@ -156,7 +304,7 @@
              R_DrawColumnWall(dcvars);
              Z_ChangeTagToCache(patch);
          }
-@@ -1968,10 +2004,12 @@
+@@ -1968,10 +2081,12 @@
              R_DrawColumnFlat(texture, dcvars);
          else
          {
@@ -169,16 +317,236 @@
  }
  #endif
  
-@@ -1984,7 +2022,7 @@
+@@ -1984,7 +2099,219 @@
  // CALLED: CORE LOOPING ROUTINE.
  //
  
 -static void R_RenderSegLoop(int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling)
++#if defined NKC_SEGVARS
++// NKC: Schleife in Assembler (nkc/nkc_segloop.S), Zustand im Block nkc_seg (nkc/nkc_seg.h)
++
++_Static_assert(VIEWWINDOWHEIGHT == 128 && COLEXTRABITS == 7 && ANGLETOFINESHIFT_16 == 3, "nkc_segloop.S");
++_Static_assert(offsetof(nkc_spr_t, xiscale) == SP_XISCALE && offsetof(nkc_spr_t, cclip) == SP_CCLIP
++               && offsetof(nkc_spr_t, x) == SP_X && offsetof(nkc_spr_t, b7) == SP_B7
++               && offsetof(nkc_spr_t, end) == SP_END && sizeof(nkc_spr_t) == SP_SIZE
++               && offsetof(patch_t, columnofs) == 8 && sizeof(patch_t) == 8 + 8 * 4, "nkc_sprite.S");
++_Static_assert(sizeof(nkc_seg.centerangle) == sizeof(angle16_t) && sizeof(nkc_seg.scale) == sizeof(fixed_t), "nkc_seg Typen");
++
++static void nkc_seg_tier(nkc_tier_t *t, const texture_t __far* tex, int16_t num)
++{
++    t->tex = tex;
++    t->num = num;
++    if (num)
++    {
++        t->mask = tex->widthmask & (tex->overlapped ? 0xfffc : 0xffff);
++        t->mapbase = (uint16_t)num < TC_MAXTEX && nkc_texmap ? nkc_texmap[num] : nkc_texmap_none;
++    }
++}
++
++// Keine umgerechnete Spalte im Cache: wie bisher zeichnen (füllt den Texturspalten-Cache),
++// dann die umgerechnete Kopie für Textur, Spalte und Colormap anlegen (aus nkc_segloop.S)
++#ifdef SEG_CHECK
++static uint32_t chk_miss;
++#endif
++void nkc_seg_miss(const void *vtex, int16_t texture, int16_t texcolumn, draw_column_vars_t* dcvars)
++{
++    const texture_t __far* tex = vtex;
++#ifdef SEG_CHECK
++    chk_miss++;
++#endif
++    R_DrawSegTextureColumn(tex, texture, texcolumn, dcvars);
++    if ((uint16_t)texture >= TC_MAXTEX)
++        return;
++    const byte **tab = nkc_texcols[texture];
++    if (tab)
++    {
++        int16_t col = texcolumn & tex->widthmask;
++        if (tex->overlapped)
++            col &= 0xfffc;
++        if (tab[col])
++            nkc_texcache_map(texture, (dcvars->colormap - fullcolormap) >> 8, tex->widthmask + 1,
++                             col, tab[col], dcvars->colormap);
++    }
++}
++
++#ifdef SEG_CHECK
++// Prüfbau (make EXTRA=-DSEG_CHECK, Emulation): jeder Aufruf erst in Assembler, dann vom selben
++// Zustand aus in C; Unterschiede (Sicht, Clip-Felder, solidcol, maskedtexturecol, Werte) ins Protokoll.
++extern uint8_t viewwindow[];
++#define CHK_VW (NKC_VW_STRIDE * VIEWWINDOWHEIGHT)
++static void R_RenderSegLoopC(int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling);
++static uint8_t chk_vw0[CHK_VW], chk_vwA[CHK_VW];
++static int16_t chk_cc0[VIEWWINDOWWIDTH], chk_fc0[VIEWWINDOWWIDTH], chk_ccA[VIEWWINDOWWIDTH], chk_fcA[VIEWWINDOWWIDTH];
++static int16_t chk_mc0[VIEWWINDOWWIDTH], chk_mcA[VIEWWINDOWWIDTH];
++static byte chk_sc0[VIEWWINDOWWIDTH], chk_scA[VIEWWINDOWWIDTH];
++static nkc_seg_t chk_s0, chk_sA;
++static uint32_t chk_calls, chk_bad;
++
++static int16_t chk_first(const void *a, const void *b, int16_t n)
++{
++    const byte *x = a, *y = b;
++    for (int16_t i = 0; i < n; i++)
++        if (x[i] != y[i])
++            return i;
++    return -1;
++}
++
++static void nkc_seg_check(nkc_seg_t *s, int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling)
++{
++    int16_t n = rw_stopx > rw_x ? rw_stopx - rw_x : 0;
++    boolean dsc0 = didsolidcol, dscA;
++    chk_s0 = *s;
++    memcpy(chk_vw0, viewwindow, CHK_VW);
++    memcpy(chk_cc0, ceilingclip, sizeof(chk_cc0));
++    memcpy(chk_fc0, floorclip, sizeof(chk_fc0));
++    memcpy(chk_sc0, solidcol, sizeof(chk_sc0));
++    if (maskedtexture && n)
++        memcpy(chk_mc0 + rw_x, maskedtexturecol + rw_x, n * 2);
++
++    nkc_segloop(s);
++    dscA = s->didsolid ? true : dsc0;
++    chk_sA = *s;
++    memcpy(chk_vwA, viewwindow, CHK_VW);
++    memcpy(chk_ccA, ceilingclip, sizeof(chk_ccA));
++    memcpy(chk_fcA, floorclip, sizeof(chk_fcA));
++    memcpy(chk_scA, solidcol, sizeof(chk_scA));
++    if (maskedtexture && n)
++        memcpy(chk_mcA + rw_x, maskedtexturecol + rw_x, n * 2);
++
++    *s = chk_s0;
++    didsolidcol = dsc0;
++    memcpy(viewwindow, chk_vw0, CHK_VW);
++    memcpy(ceilingclip, chk_cc0, sizeof(chk_cc0));
++    memcpy(floorclip, chk_fc0, sizeof(chk_fc0));
++    memcpy(solidcol, chk_sc0, sizeof(chk_sc0));
++    if (maskedtexture && n)
++        memcpy(maskedtexturecol + rw_x, chk_mc0 + rw_x, n * 2);
++
++    R_RenderSegLoopC(rw_x, segtextured, markfloor, markceiling);
++    chk_calls++;
++
++    const char *what = NULL;
++    int16_t at = -1;
++    int32_t va = 0, vc = 0;
++    if ((at = chk_first(chk_vwA, viewwindow, CHK_VW)) >= 0)
++        what = "Sicht", va = chk_vwA[at], vc = viewwindow[at];
++    else if ((at = chk_first(chk_ccA, ceilingclip, sizeof(chk_ccA))) >= 0)
++        what = "ceilingclip", at /= 2, va = chk_ccA[at], vc = ceilingclip[at];
++    else if ((at = chk_first(chk_fcA, floorclip, sizeof(chk_fcA))) >= 0)
++        what = "floorclip", at /= 2, va = chk_fcA[at], vc = floorclip[at];
++    else if ((at = chk_first(chk_scA, solidcol, sizeof(chk_scA))) >= 0)
++        what = "solidcol", va = chk_scA[at], vc = solidcol[at];
++    else if (maskedtexture && n && (at = chk_first(chk_mcA + rw_x, maskedtexturecol + rw_x, n * 2)) >= 0)
++        what = "maskedcol", at = rw_x + at / 2, va = chk_mcA[at], vc = maskedtexturecol[at];
++#define CHK_L(b, off) (*(const int32_t *)((const char *)(b) + (off)))
++    else if (CHK_L(&chk_sA, S_SCALE) != CHK_L(s, S_SCALE))
++        what = "rw_scale", va = CHK_L(&chk_sA, S_SCALE), vc = CHK_L(s, S_SCALE);
++    else if (CHK_L(&chk_sA, S_TOPFRAC) != CHK_L(s, S_TOPFRAC) || CHK_L(&chk_sA, S_BOTFRAC) != CHK_L(s, S_BOTFRAC))
++        what = "topfrac/bottomfrac", va = CHK_L(&chk_sA, S_TOPFRAC), vc = CHK_L(s, S_TOPFRAC);
++    else if (CHK_L(&chk_sA, S_PIXHIGH) != CHK_L(s, S_PIXHIGH) || CHK_L(&chk_sA, S_PIXLOW) != CHK_L(s, S_PIXLOW))
++        what = "pixhigh/pixlow", va = CHK_L(&chk_sA, S_PIXHIGH), vc = CHK_L(s, S_PIXHIGH);
++    else if (dscA != didsolidcol)
++        what = "didsolidcol", va = dscA, vc = didsolidcol;
++    if (what && chk_bad++ < 30)
++        nkc_log_only("SegCheck Aufruf %lu: %s bei %d (asm %ld, C %ld), Fassung %d, x %d..%d, mid %d top %d bot %d masked %d\r\n",
++                     (unsigned long)chk_calls, what, at, (long)va, (long)vc, s->variant, rw_x, rw_stopx - 1,
++                     midtexture, toptexture, bottomtexture, (int)maskedtexture);
++    if (chk_calls % 1000 == 0)
++        nkc_log_only("SegCheck: %lu Aufrufe, %lu Fehler, %lu Fehlzugriffe\r\n",
++                     (unsigned long)chk_calls, (unsigned long)chk_bad, (unsigned long)chk_miss);
++    s->didsolid = 0;   // C hat didsolidcol schon gesetzt
++}
++#endif
++
 +static PROF_NOINLINE void R_RenderSegLoop(int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling)
++{
++    nkc_seg_t *s = &nkc_seg;
++
++#ifdef SEG_COUNT
++    // Zählung (make EXTRA=-DSEG_COUNT): Aufrufe und Spalten je Art, Summe über die Timedemo
++    {
++        static uint32_t c_calls, c_iter, c_tex, c_mid, c_top, c_bot, c_ceil, c_floor, c_mask;
++        static char note[160];
++        uint32_t n = rw_stopx > rw_x ? rw_stopx - rw_x : 0;
++        c_calls++;
++        c_iter += n;
++        if (segtextured) c_tex += n;
++        if (midtexture) c_mid += n;
++        if (toptexture) c_top += n;
++        if (bottomtexture) c_bot += n;
++        if (markceiling) c_ceil += n;
++        if (markfloor) c_floor += n;
++        if (maskedtexture) c_mask += n;
++        if ((c_calls & 63) == 0)
++        {
++            snprintf(note, sizeof(note), "SegLoop: %lu Aufrufe, Spalten %lu (Textur %lu, Mitte %lu, oben %lu, unten %lu, Decke %lu, Boden %lu, maskiert %lu)",
++                     (unsigned long)c_calls, (unsigned long)c_iter, (unsigned long)c_tex, (unsigned long)c_mid,
++                     (unsigned long)c_top, (unsigned long)c_bot, (unsigned long)c_ceil, (unsigned long)c_floor,
++                     (unsigned long)c_mask);
++            nkc_perf_note = note;
++        }
++    }
++#endif
++    // rw_stopx, rw_scale, topfrac, pixhigh, rw_*texturemid usw. liegen schon im Block
++    (void)segtextured;   // folgt aus den Wandteilen (und maskedtexture)
++    s->dc.colormap = R_LoadColorMap(rw_lightlevel);
++    s->x = rw_x;
++    s->masked = maskedtexture != 0;
++    s->midtexture = midtexture;
++    s->toptexture = toptexture;
++    s->bottomtexture = bottomtexture;
++    s->maskedcol = maskedtexturecol;
++    s->didsolid = 0;
++    {
++        int16_t v = !markceiling ? 0 : ceilingplane_color == -2 ? 20 : 10;
++        if (markfloor)
++            v += 5;
++        if (!midtexture)
++            v += toptexture ? (bottomtexture ? 4 : 2) : (bottomtexture ? 3 : 1);
++        s->variant = v;
++    }
++    if (midtexture)
++        nkc_seg_tier(&s->mid, texmidtexture, midtexture);
++    else
++    {
++        if (toptexture)
++            nkc_seg_tier(&s->top, textoptexture, toptexture);
++        if (bottomtexture)
++            nkc_seg_tier(&s->bot, texbottomtexture, bottomtexture);
++    }
++
++#ifdef SEG_CHECK
++    if (chk_calls < 3000)   // langsam (64 KB kopieren je Aufruf): nur die ersten ≈ 170 Bilder
++        nkc_seg_check(s, rw_x, segtextured, markfloor, markceiling);
++    else
++        nkc_segloop(s);
++#else
++    nkc_segloop(s);
++#endif
++
++    if (s->didsolid)
++        didsolidcol = true;
++}
++
++#endif
++#if !defined NKC_SEGVARS || defined SEG_CHECK
++#if defined NKC_SEGVARS
++static void R_RenderSegLoopC(int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling)
++#else
++static PROF_NOINLINE void R_RenderSegLoop(int16_t rw_x, boolean segtextured, boolean markfloor, boolean markceiling)
++#endif
  {
      draw_column_vars_t dcvars;
      int16_t  texturecolumn = 0;   // shut up compiler warning
-@@ -2507,7 +2545,11 @@
+@@ -2182,6 +2509,7 @@
+         ceilingclip[rw_x] = cc_rwx;
+     }
+ }
++#endif
+ 
+ static boolean R_CheckOpenings(const int16_t start)
+ {
+@@ -2507,7 +2835,11 @@
      }
  
      didsolidcol = false;
@@ -191,7 +559,7 @@
  
      /* cph - if a column was made solid by this wall, we _must_ save full clipping info */
      if (backsector && didsolidcol)
-@@ -2561,7 +2603,7 @@
+@@ -2561,7 +2893,7 @@
  // cph - converted to R_RecalcLineFlags. This recalculates all the flags for
  // a line, including closure and texture tiling.
  
@@ -200,7 +568,44 @@
  {
      const side_t __far* side = &_g_sides[curline->sidenum];
  
-@@ -2616,7 +2658,7 @@
+@@ -2610,20 +2942,51 @@
+ }
+ 
+ 
++// NKC: memchr für solidcol. Dort stehen nur 0 und 1, ein Langwort ohne c ist also
++// 0x01010101 bzw. 0 → nach der Ausrichtung je 4 Byte cmp.l (a0)+ / dbne (newlib: ≈ 12 Befehle).
++static inline byte *solid_chr(byte *p, byte c, int16_t n)
++{
++    byte *end = p + n;
++    while (p < end && ((uintptr_t)p & 3))
++    {
++        if (*p == c)
++            return p;
++        p++;
++    }
++    int16_t k = (int16_t)(end - p) >> 2;
++    if (k > 0)
++    {
++        const uint32_t other = c ? 0 : 0x01010101;
++        k--;
++        __asm__ ("1:\n\tcmp.l (%0)+,%2\n\tdbne %1,1b"
++                 : "+a" (p), "+d" (k) : "d" (other) : "cc", "memory");
++        if (k != -1)
++            p -= 4;   // Abweichung: das Byte liegt in diesem Langwort
++    }
++    while (p < end)
++    {
++        if (*p == c)
++            return p;
++        p++;
++    }
++    return NULL;
++}
++
++
+ // CPhipps -
+ // R_ClipWallSegment
+ //
  // Replaces the old R_Clip*WallSegment functions. It draws bits of walls in those
  // columns which aren't solid, and updates the solidcol[] array appropriately
  
@@ -209,7 +614,21 @@
  {
      byte *p;
      while (first < last)
-@@ -2636,7 +2678,11 @@
+     {
+         if (solidcol[first])
+         {
+-            if (!(p = memchr(solidcol+first, 0, last-first)))
++            if (!(p = solid_chr(solidcol+first, 0, last-first)))
+                 return; // All solid
+ 
+             first = p - solidcol;
+@@ -2631,12 +2994,16 @@
+         else
+         {
+             int16_t to;
+-            if (!(p = memchr(solidcol+first, 1, last-first)))
++            if (!(p = solid_chr(solidcol+first, 1, last-first)))
+                 to = last;
              else
                  to = p - solidcol;
  
@@ -222,7 +641,7 @@
  
              if (solid)
              {
-@@ -2658,7 +2704,7 @@
+@@ -2658,7 +3025,7 @@
  // and adds any visible pieces to the line list.
  //
  
@@ -231,7 +650,7 @@
  {
      angle16_t angle1, angle2, span, tspan;
      uint8_t x1, x2;
-@@ -2788,7 +2834,11 @@
+@@ -2788,7 +3155,11 @@
      }
  #endif
  
@@ -244,7 +663,7 @@
      while (count--)
      {
          R_AddLine (line);
-@@ -2820,7 +2870,7 @@
+@@ -2820,7 +3191,7 @@
  };
  
  
@@ -253,7 +672,16 @@
  {
      // Find the corners of the box
      // that define the edges from current viewpoint.
-@@ -2883,7 +2933,7 @@
+@@ -2869,7 +3240,7 @@
+     if (sx1 == sx2)
+         return false;
+ 
+-    if (!memchr(solidcol+sx1, 0, sx2-sx1)) return false;
++    if (!solid_chr(solidcol+sx1, 0, sx2-sx1)) return false;
+     // All columns it covers are already solidly covered
+ 
+ 
+@@ -2883,7 +3254,7 @@
  
  
  
@@ -262,7 +690,7 @@
  {
      // Found a subsector?
      if (bspnum & NF_SUBSECTOR)
-@@ -2910,7 +2960,7 @@
+@@ -2910,7 +3281,7 @@
  //performance profile.
  #define MAX_BSP_DEPTH 64
  
@@ -271,7 +699,7 @@
  {
      static int16_t stack_bsp[MAX_BSP_DEPTH];
      static int8_t  stack_side[MAX_BSP_DEPTH];
-@@ -2972,7 +3022,7 @@
+@@ -2972,7 +3343,7 @@
      }
  }
  #else
@@ -280,7 +708,7 @@
  {
  	if (R_RenderBspSubsector(bspnum))
  		return;
-@@ -3007,7 +3057,7 @@
+@@ -3007,7 +3378,7 @@
  // R_SetupFrame
  //
  
@@ -289,7 +717,7 @@
  {
      viewx = player->mo->x;
      viewy = player->mo->y;
-@@ -3052,7 +3102,9 @@
+@@ -3052,7 +3423,9 @@
      R_ClearSprites ();
  
      // The head node is the last node output.
@@ -299,7 +727,7 @@
  
  #if defined FLAT_SPAN
      R_FreeSkyPatch ();
-@@ -3060,7 +3112,9 @@
+@@ -3060,7 +3433,9 @@
      R_DrawPlanes ();
  #endif
  

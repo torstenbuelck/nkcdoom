@@ -37,6 +37,7 @@
 #include "nkc_exc.h"
 #include "nkc_kbd.h"
 #include "nkc_mouse.h"
+#include "nkc_joy.h"
 #include "nkc_perf.h"
 #include "nkc_timer.h"
 #include "nkc_texcache.h"
@@ -100,6 +101,7 @@ void I_InitGraphics(void)
 //   W A S D               vor, seitwärts links, zurück, seitwärts rechts (Umschalt: rennen)
 //   E                     Benutzen           F10                      Ende
 //   Maus (nkc_mouse.c)    drehen; links Feuer, rechts vorwärts, Mitte benutzen
+//   Joystick (nkc_joy.c)  IOE Port A mit /J, /JN, /JA: gehen, drehen, Feuer; im Menü Cursor/Return
 //
 
 #define PORT_KEY_DATA  0x68
@@ -154,6 +156,9 @@ void I_InitKeyboard(void)
 	nkc_mouse_init(myargc_nkc, words);
 	if (nkc_mouse_enabled())
 		printf("\tMaus: an (/NOMOUSE aus)\r\n");
+	const char *joy = nkc_joy_init(myargc_nkc, words);
+	if (joy)
+		printf("\tJoystick: IOE Port A, Belegung %s\r\n", joy);
 
 	// alte Zeichen verwerfen
 	for (int16_t n = 0; n < 32 && !(NKC_IO(PORT_KEY_DATA) & 0x80); n++)
@@ -169,6 +174,7 @@ void I_InitKeyboard(void)
 
 void I_StartTic(void)
 {
+	nkc_joy_events();
 	if (nkc_kbd_active())
 	{
 		nkc_kbd_events();
@@ -599,6 +605,7 @@ static void I_TimerService(void)
 	if (soundInitialized && !digitalSound)
 		PCFX_Service();
 	nkc_mouse_tick();
+	nkc_joy_tick();
 	nkc_kbd_tick();
 }
 
@@ -637,7 +644,12 @@ static void I_ShutdownTimer(void)
 #define ZONE_RESERVE (16 * 1024L)
 #define ZONE_STEP    1024L
 #ifndef TEXCACHE_SIZE
-#define TEXCACHE_SIZE    (1024 * 1024L)
+#ifdef FRAME_CRC
+#define TEXCACHE_SIZE    (1024 * 1024L)     /* Zone ab 0x200000 wie beim Bezugswert */
+#else
+/* seit 19.12.2026 auch umgerechnete Spalten je Colormap: Timedemo belegt ≈ 770 KB */
+#define TEXCACHE_SIZE    (2048 * 1024L)
+#endif
 #endif
 #ifndef TEXCACHE_MINZONE
 #define TEXCACHE_MINZONE (3 * 1024 * 1024L)
@@ -678,6 +690,10 @@ uint8_t __far* I_ZoneBase(uint32_t *heapSize)
 		size -= (uint8_t *)0x100000 - ptr;
 		ptr = (uint8_t *)0x100000;
 	}
+	// Reste früherer Programme löschen: Die Emulation startet mit Nullen, am Tang stünden dort
+	// sonst die Daten des letzten Laufs, und die gelesenen Bytes hinter den Abschnitten
+	// hingen davon ab (19.12.2026: CRC am Tang anders als in der Emulation).
+	memset(ptr, 0, size);
 #endif
 
 	// Texturspalten-Cache (nkc_texcache.c) vor der Zone, nur wenn genug Speicher da ist
@@ -687,6 +703,15 @@ uint8_t __far* I_ZoneBase(uint32_t *heapSize)
 		ptr  += TEXCACHE_SIZE;
 		size -= TEXCACHE_SIZE;
 		printf("\tTexturspalten-Cache: %lu KB\r\n", (unsigned long)(TEXCACHE_SIZE / 1024));
+	}
+
+	// Paartabelle des Umsetzens (nkc/i_nkcv.c, 68020 Sicht 120) vom Ende; die Zone bleibt, wo sie ist
+	uint32_t vwbytes = nkc_vw_reserve();
+	if (vwbytes && size >= TEXCACHE_MINZONE + vwbytes)
+	{
+		size -= vwbytes;
+		nkc_vw_memory(ptr + size);
+		printf("\tUmsetz-Tabelle: %lu KB\r\n", (unsigned long)(vwbytes / 1024));
 	}
 
 	printf("\tZone: %lu KB ab 0x%06lx (RAM bis 0x%06lx)\r\n",

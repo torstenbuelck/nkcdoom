@@ -17,6 +17,7 @@
 #include <stdio.h>
 
 #include "nkc_perf.h"
+#include "nkc_texcache.h"
 #include "nkc_timer.h"
 #ifdef PROFILE
 #include "nkc_prof.h"
@@ -221,6 +222,7 @@ void nkc_perf_report(void)
 		       (unsigned long)(t / 10), (unsigned long)(t % 10),
 		       (unsigned long)(total[i] * 100 / sum));
 	}
+	nkc_texcache_report();
 #ifdef PERF3D
 	if (view_frames)
 		report3d(view_frames);

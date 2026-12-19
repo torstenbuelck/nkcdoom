@@ -18,6 +18,17 @@
 
 extern const uint8_t **nkc_texcols[TC_MAXTEX];
 
+/* Umgerechnete Spalten (19.12.2026): je Textur und Colormap (0..33, fullcolormap + 256 * n)
+ * eine Tabelle Spalte → 128 Byte, schon durch die Colormap gelaufen. Doom8088ST kennt keinen
+ * Lichtabfall mit der Entfernung, eine Wand hat eine Colormap. nkc/nkc_segloop.S zeichnet
+ * daraus ohne Colormap-Zugriff je Pixel. nkc_texmap_none: Ersatz (alles NULL) für
+ * Texturnummern ab TC_MAXTEX. */
+#define TC_MAXCM 34
+/* liegt am Anfang des Cache-Bereichs (68 KB; in .bss sprengte es mit dem Profiler die 512 KB
+ * von rm_ram1.ld), NULL ohne Cache */
+extern const uint8_t **(*nkc_texmap)[TC_MAXCM];
+extern const uint8_t **nkc_texmap_none[TC_MAXCM];
+
 /* Bereich festlegen (aus I_ZoneBase); ohne Aufruf ist der Cache aus */
 void nkc_texcache_init(uint8_t *base, uint32_t size);
 
@@ -33,5 +44,13 @@ const uint8_t *nkc_texcache_put(const uint8_t *src, int16_t height);
  * ab Zeile 0), höchstens so lang wie er ist, dann wiederholt – liest nichts außerhalb der
  * Patchdaten, auch wenn der Patch kürzer als die Textur ist. NULL bei leerer Spalte. */
 const uint8_t *nkc_texcache_put_column(const uint8_t *column, int16_t height);
+
+/* umgerechnete Kopie der Cache-Spalte src (Spalte col von width) für Colormap cm anlegen;
+ * ist der Bereich voll, wird alles geleert und nichts angelegt */
+void nkc_texcache_map(int16_t texnum, int16_t cm, int16_t width, int16_t col,
+                      const uint8_t *src, const uint8_t *colormap);
+
+/* Belegung und Zahl der Leerungen ausgeben (Aufstellung beim Ende) */
+void nkc_texcache_report(void);
 
 #endif

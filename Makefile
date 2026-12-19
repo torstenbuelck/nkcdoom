@@ -6,6 +6,8 @@
 #                   -> build/nkc-v120/doom.68k (make karte legt es als DOOM120.68K ab)
 #   make CPU=68020  für 68020-Bitstreams (-m68020 -msoft-float, Andi Forum #9)
 #                   -> build/nkc-68020/doom.68k; läuft nicht auf dem 68000
+#   make SEGC=1     R_RenderSegLoop in C wie im Original statt nkc/nkc_segloop.S
+#                   -> build/nkc…-segc/doom.68k (Vergleich, FRAME_CRC)
 #   make EXTRA=-DCONVERT_CHECK   zusätzliche Schalter (nach Änderung: touch der Datei)
 #   make PERF3D=1   Messbau: 3D-Zeichnen aufgeteilt (BSP, Wände, Spalten, Sprites …),
 #                   Aufstellung beim Ende -> build/nkc…-p3d/doom.68k (auch mit CPU/VIEW)
@@ -87,15 +89,19 @@ all: nkc
 # --- NKC ----------------------------------------------------------------------------
 # Bauoptionen wie der Atari-ST-16-Farben-Build (bast16.sh)
 # eigener Ordner je CPU und Sichtbreite (die Schalter stecken in den Objekten)
-NKC_BUILD  = build/nkc$(if $(filter 68000,$(CPU)),,-$(CPU))$(if $(filter 60,$(VIEW)),,-v$(VIEW))$(if $(PERF3D),-p3d)$(if $(PROFILE),-prof)
+NKC_BUILD  = build/nkc$(if $(filter 68000,$(CPU)),,-$(CPU))$(if $(filter 60,$(VIEW)),,-v$(VIEW))$(if $(PERF3D),-p3d)$(if $(PROFILE),-prof)$(if $(SEGC),-segc)
 NKC_RENDER = -DFLAT_SPAN -DFLAT_NUKAGE1_COLOR=160 -DFLAT_SKY_COLOR=7 \
              -DWAD_FILE=\"DOOMST16.WAD\" -DVIEWWINDOWWIDTH=$(VIEW) -DNR_OF_COLORS=16
 NKC_CFLAGS = $(BASEFLAGS) $(NKC_RENDER) -DNKC -I$(D8) -Inkc -I$(NKC_COMMON) \
-             -include nkc/nkc_log.h $(if $(PERF3D),-DPERF3D) $(if $(PROFILE),-DPROFILE -fno-inline-functions-called-once) $(EXTRA)
-NKC_SRCS   = nkc/i_nkc.c nkc/jfile.c nkc/nkc_log.c nkc/nkc_exc.c nkc/nkc_video.c nkc/nkc_timer.c nkc/nkc_mouse.c nkc/nkc_kbd.c nkc/nkc_perf.c nkc/nkc_texcache.c nkc/i_nkcv.c \
+             -include nkc/nkc_log.h $(if $(PERF3D),-DPERF3D) $(if $(PROFILE),-DPROFILE -fno-inline-functions-called-once) \
+             $(if $(SEGC),,-DNKC_SEGASM) $(EXTRA)
+NKC_SRCS   = nkc/i_nkc.c nkc/jfile.c nkc/nkc_log.c nkc/nkc_exc.c nkc/nkc_video.c nkc/nkc_timer.c nkc/nkc_mouse.c nkc/nkc_joy.c nkc/nkc_kbd.c nkc/nkc_perf.c nkc/nkc_texcache.c nkc/i_nkcv.c \
              $(if $(PROFILE),nkc/nkc_prof.c)
+# Assembler (gcc mit Präprozessor, __mc68020__ je nach CPU)
+NKC_ASRCS  = $(if $(SEGC),,nkc/nkc_segloop.S nkc/nkc_sprite.S)
 NKC_OBJS   = $(patsubst $(D8)/%.c,$(NKC_BUILD)/%.o,$(CORE)) \
-             $(patsubst nkc/%.c,$(NKC_BUILD)/%.o,$(NKC_SRCS))
+             $(patsubst nkc/%.c,$(NKC_BUILD)/%.o,$(NKC_SRCS)) \
+             $(patsubst nkc/%.S,$(NKC_BUILD)/%.o,$(NKC_ASRCS))
 
 nkc: $(NKC_BUILD)/doom.68k
 
@@ -145,6 +151,9 @@ $(NKC_BUILD)/%.o: $(D8)/%.c nkc/nkc_log.h | $(NKC_BUILD)
 
 $(NKC_BUILD)/%.o: nkc/%.c nkc/nkc_log.h | $(NKC_BUILD)
 	$(CC) $(NKC_CFLAGS) -Wall -Wextra -c $< -o $@
+
+$(NKC_BUILD)/%.o: nkc/%.S | $(NKC_BUILD)
+	$(CC) $(CPUFLAGS) -MMD -MP -Inkc -DVIEWWINDOWWIDTH=$(VIEW) -c $< -o $@
 
 $(NKC_BUILD)/obj/crt0.o: $(NKC_COMMON)crt0.c | $(NKC_BUILD)
 	mkdir -p $(NKC_BUILD)/obj

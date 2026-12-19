@@ -11,6 +11,9 @@
  * ein lea; movem-Schreiben „RAM 256K“ läuft über 128 KB. Nur
  * 68000-Befehle → läuft auch am 68020. Der 140-Hz-Timer-Interrupt läuft mit (≈ 0,1 %).
  *
+ * Dazu (19.12.2026) die Cache-Größe: Code aus N Byte add.l in einer Schleife (ns je Befehl)
+ * und Lesen mit 16 Byte Abstand über N Byte (ns je Zugriff) – wo es teurer wird, endet der Cache.
+ *
  *   BENCH
  *
  * Copyright (C) 2026 Torsten Bülck und Claude – GPL v2 oder neuer (wie Doom8088).
@@ -101,6 +104,25 @@ BENCH(b_cwr,
 	"	move.w	2048(%%a0),%%d0\n	move.w	2560(%%a0),%%d0\n"
 	"	move.w	3072(%%a0),%%d0\n	move.w	3584(%%a0),%%d0\n"
 	"	lea	4096(%%a0),%%a0\n")
+
+/* Lesen im Abstand 16 (je Zugriff eine neue Cache-Zeile, falls Zeilen ≤ 16 Byte) */
+BENCH(b_rs16,
+	"	move.l	(%%a0),%%d0\n	move.l	16(%%a0),%%d0\n"
+	"	move.l	32(%%a0),%%d0\n	move.l	48(%%a0),%%d0\n"
+	"	move.l	64(%%a0),%%d0\n	move.l	80(%%a0),%%d0\n"
+	"	move.l	96(%%a0),%%d0\n	move.l	112(%%a0),%%d0\n"
+	"	lea	128(%%a0),%%a0\n")
+
+/* erzeugten Code (n Befehle add.l d1,d0, dann dbra d7 / rts / jmp Anfang) reps-mal laufen lassen */
+static void run_code(const uint16_t *code, uint16_t reps)
+{
+	__asm__ volatile(
+		"	move.w	%1,%%d7\n"
+		"	subq.w	#1,%%d7\n"
+		"	jsr	(%0)\n"
+		:: "a"(code), "g"(reps)
+		: "d0", "d1", "d7", "cc", "memory");
+}
 
 /* Zeit in µs für reps × groups Durchläufe */
 static uint32_t time_us(bench_fn *fn, volatile uint8_t *base, uint16_t groups, uint16_t reps)
@@ -211,6 +233,55 @@ int main(void)
 	cell(run(b_copy, ram, 0x20000, 32));
 	cell(run(b_copyv, ram, 0x20000, 32));
 	printf("\r\n");
+
+	/* Befehls-Cache: je Größe eigener Puffer (nie vorher ausgeführt) */
+	printf("  Code aus N Byte add.l, ns je Befehl:\r\n   ");
+	for (uint32_t size = 256; size <= 65536; size *= 2)
+	{
+		uint16_t *code = malloc(size + 32);
+		if (!code)
+			break;
+		code = (uint16_t *)(((uintptr_t)code + 1) & ~(uintptr_t)1);
+		uint32_t n = size / 2;
+		for (uint32_t k = 0; k < n; k++)
+			code[k] = 0xD081;                              /* add.l d1,d0 */
+		/* dbra reicht nur ±32 KB: dbra d7 → jmp code.l, sonst rts */
+		code[n] = 0x51CF;                                  /* dbra d7,*+6 */
+		code[n + 1] = 4;
+		code[n + 2] = 0x4E75;                              /* rts */
+		code[n + 3] = 0x4EF9;                              /* jmp code.l */
+		code[n + 4] = (uint16_t)((uintptr_t)code >> 16);
+		code[n + 5] = (uint16_t)(uintptr_t)code;
+		uint32_t reps = 1000000UL / n;
+		run_code(code, 1);                                 /* einmal laden */
+		uint32_t t0 = nkc_timer_us();
+		run_code(code, (uint16_t)reps);
+		uint32_t us = nkc_timer_us() - t0;
+		uint32_t pns = (uint32_t)((uint64_t)us * 10000 / (reps * n));
+		if (size < 1024)
+			printf(" %luB", (unsigned long)size);
+		else
+			printf(" %luK", (unsigned long)(size / 1024));
+		printf(" %lu.%lu", (unsigned long)(pns / 10), (unsigned long)(pns % 10));
+	}
+	printf("\r\n");
+
+	/* Daten-Cache: Lesen im Abstand 16 über N Byte */
+	{
+		uint8_t *m2 = malloc(0x100000 + 16);
+		if (m2)
+		{
+			volatile uint8_t *r2 = (volatile uint8_t *)(((uintptr_t)m2 + 15) & ~(uintptr_t)15);
+			printf("  Lesen Abstand 16 ueber N Byte, ns:\r\n   ");
+			for (uint32_t size = 1024; size <= 0x100000; size *= 2)
+			{
+				int32_t v = run(b_rs16, r2, size, 128);
+				printf(" %luK %ld.%ld", (unsigned long)(size / 1024), (long)(v / 10), (long)(v % 10));
+			}
+			printf("\r\n");
+			free(m2);
+		}
+	}
 
 	nkc_timer_stop();
 	free(mem);

@@ -1,11 +1,12 @@
 # Doom für den NKC – Tang Nano 20K, 68020
 
-Stand 17.12.2026. (English version: `README.md`.)
+Stand 19.12.2026. (English version: `README.md`.)
 
 Doom (Shareware, Episode 1) auf dem NKC-SoC im Tang Nano 20K. Grundlage ist **Doom8088ST**
 von Frenkel Smeijers (Atari-ST-Fassung von Doom8088, GPL v2). Darauf sitzt eine eigene
 NKC-Schicht: Grafik direkt in den GDP-Videoram, digitaler Ton über den AY-3-8910,
-PS/2-Tastatur im Rohmodus, PS/2-Maus, FPGA-Timer, WAD-Lesen über JADOS.
+PS/2-Tastatur im Rohmodus, PS/2-Maus, Joystick an der IOE, FPGA-Timer, WAD-Lesen über
+JADOS.
 
 
 ## Voraussetzung: der richtige Bitstream
@@ -62,8 +63,8 @@ Prüfen am NKC (auf dem Ziellaufwerk):
 
 | Datei | CRC |
 |---|---|
-| DOOM.68K | 768eaea7 |
-| DOOMFAST.68K | 0b000eb6 |
+| DOOM.68K | 82b83230 |
+| DOOMFAST.68K | f754d99d |
 | CRC.68K | 1300fad3 |
 | DOOMST16.W00 | 72a06df6 |
 | DOOMST16.W01 | c463d094 |
@@ -101,6 +102,9 @@ Schalter mit `/` oder `-`, Groß/Klein egal.
 | `/MOUSESPEED n` | Drehgeschwindigkeit der Maus (Standard 128) |
 | `/MOUSEY` | Maus vor/zurück = gehen |
 | `/NOMOUSE` | Maus aus |
+| `/J` | Joystick an der IOE, Port A (Bit 0 links, 1 rechts, 2 hoch, 3 runter, 4 Feuer) |
+| `/JN` | Joystick, Belegung wie im NKC-Buch (Bit 0 rechts, 1 links, 2 hoch, 3 runter, 4 Feuer) |
+| `/JA` | Joystick, Atari-Belegung (Bit 0 hoch, 1 runter, 2 links, 3 rechts, 4 Feuer) |
 | `/PCFX` | Effekte im PC-Lautsprecher-Stil statt digital |
 | `/NOSOUND` | ohne Ton |
 | `/NORAW` | Tastatur im ASCII-Modus statt roh (dann keine zwei Tasten gleichzeitig) |
@@ -127,6 +131,10 @@ Schalter mit `/` oder `-`, Groß/Klein egal.
 
 **Maus:** drehen, linke Taste feuern, rechte Taste vorwärts, mittlere Taste benutzen.
 
+**Joystick** (mit `/J`, `/JN` oder `/JA`): hoch/runter gehen, links/rechts drehen, Knopf feuert;
+Umschalt rennt. In Menüs wirkt er wie Cursor und Return (Ja/Nein-Abfragen brauchen die Tastatur).
+Den Stick beim Start nicht bewegen: Doom erkennt aus der Ruhelage, ob gedrückt 0 oder 1 bedeutet.
+
 Buchstaben gehen zusätzlich als Zeichen durch, die bekannten Cheats funktionieren also.
 
 
@@ -136,8 +144,8 @@ Timedemo `DEMO3` mit Ton, am Tang Nano mit dem oben genannten Bitstream:
 
 | Programm | Bilder/s |
 |---|---|
-| `DOOM` | 13,45 |
-| `DOOMFAST` | 19,12 |
+| `DOOM` | 16,03 |
+| `DOOMFAST` | 21,28 |
 
 Im Spiel ist es meist etwas schneller als in der Timedemo.
 
@@ -204,7 +212,8 @@ Aufbau der Quellen:
 | `patches/` | die wenigen Änderungen am Doom-Kern, beim Bauen angewendet |
 | `nkc/i_nkc.c` | Systemschicht: Speicher, Zeit, Tastatur, Ton, Ende |
 | `nkc/i_nkcv.c` | Grafik: 3D-Sicht, Umsetzen in den Videoram, Statusleiste, Menüs |
-| `nkc/nkc_*.c` | Videoram, Timer, Maus, Tastatur, Texturspalten-Cache, Messung |
+| `nkc/nkc_*.c` | Videoram, Timer, Maus, Tastatur, Joystick, Texturspalten-Cache, Messung |
+| `nkc/nkc_*.S` | Wandschleife (`R_RenderSegLoop`) und Sprites in Assembler |
 | `nkc/jfile.c` | WAD lesen über JADOS (auch in Teilen) |
 | `tools/` | mksfx.py, CRC/JOIN und Testprogramme für den NKC, Emulation |
 
