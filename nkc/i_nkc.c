@@ -746,8 +746,7 @@ void I_Quit(void)
 	I_Shutdown();
 
 	nkc_perf_report();
-	if (nkc_video_clut_9bit())
-		nkc_log_printf("CLUT: nur 9 Bit (aelterer Bitstream)\r\n");
+	nkc_video_report();
 	printf("\r\n");
 	nkc_log_save();
 	exit(0);
@@ -761,8 +760,7 @@ void I_Error(const char *error, ...)
 	I_Shutdown();
 
 	nkc_perf_report();
-	if (nkc_video_clut_9bit())
-		nkc_log_printf("CLUT: nur 9 Bit (aelterer Bitstream)\r\n");
+	nkc_video_report();
 	va_start(argptr, error);
 	nkc_log_vprintf(error, argptr);
 	va_end(argptr);

@@ -26,6 +26,7 @@
 
 static void *old_vec[LAST_VEC + 1];
 void (*nkc_exc_hook)(void);
+void (*nkc_exc_hook_video)(void);
 static int installed;
 
 /* Einsprünge: Vektornummer auf den Stapel, dann gemeinsamer Teil */
@@ -114,6 +115,8 @@ void nkc_exc_report(const uint8_t *sp)
 	uint32_t a7 = (uint32_t)f;
 
 	nkc_exc_restore();
+	if (nkc_exc_hook_video)
+		nkc_exc_hook_video();
 	if (nkc_exc_hook)
 		nkc_exc_hook();
 	printf("\r\n*** %s (Vektor %lu) ***\r\n",

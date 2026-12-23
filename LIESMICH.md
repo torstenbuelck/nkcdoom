@@ -1,6 +1,6 @@
 # Doom für den NKC – Tang Nano 20K, 68020
 
-Stand 19.12.2026. (English version: `README.md`.)
+Stand 23.12.2026. (English version: `README.md`.)
 
 Doom (Shareware, Episode 1) auf dem NKC-SoC im Tang Nano 20K. Grundlage ist **Doom8088ST**
 von Frenkel Smeijers (Atari-ST-Fassung von Doom8088, GPL v2). Darauf sitzt eine eigene
@@ -19,6 +19,11 @@ von Andi, aus seinem Repository https://github.com/avg67/nkc, Ordner `tang_nano_
 der Fassung **mit HDMI-Fix** (Commit `a6d4a33` vom 11.12.2026 oder neuer). Ältere Stände
 dieses Bitstreams verlieren unter Doom das HDMI-Bild. Das passende GP mit 7 MB steckt im
 Bitstream.
+
+**Glatte Farben ab Commit `08ed29c` (22.12.2026):** Dieser Stand des Bitstreams kann 512×256 mit
+256 Farben. Doom erkennt das selbst und zeigt dann statt des 16-Farben-Rasters (Schachbrett aus
+zwei Farben) die Mischfarbe beider Farben – gleich schnell, ohne neues WAD. Mit älteren Ständen
+bleibt das Raster wie bisher. `/NOMIX` schaltet die Mischfarben ab.
 
 Mit anderen Bitstreams läuft es nicht: Auf einer 68000-CPU stürzen die Programme ab, ohne
 7 MB fehlt der Speicher.
@@ -63,8 +68,8 @@ Prüfen am NKC (auf dem Ziellaufwerk):
 
 | Datei | CRC |
 |---|---|
-| DOOM.68K | 82b83230 |
-| DOOMFAST.68K | f754d99d |
+| DOOM.68K | 3df69f61 |
+| DOOMFAST.68K | 1415ccd7 |
 | CRC.68K | 1300fad3 |
 | DOOMST16.W00 | 72a06df6 |
 | DOOMST16.W01 | c463d094 |
@@ -109,6 +114,7 @@ Schalter mit `/` oder `-`, Groß/Klein egal.
 | `/NOSOUND` | ohne Ton |
 | `/NORAW` | Tastatur im ASCII-Modus statt roh (dann keine zwei Tasten gleichzeitig) |
 | `/KEYDELAY n` | nur ASCII-Modus: Haltezeit der ersten Taste in ms |
+| `/NOMIX` | Raster statt Mischfarben (nur Bitstream ab `08ed29c`) |
 
 
 ## Steuerung
@@ -144,8 +150,8 @@ Timedemo `DEMO3` mit Ton, am Tang Nano mit dem oben genannten Bitstream:
 
 | Programm | Bilder/s |
 |---|---|
-| `DOOM` | 16,03 |
-| `DOOMFAST` | 21,28 |
+| `DOOM` | 16,03 (Bitstream `a6d4a33`, Raster), 15,96 (`08ed29c`, Mischfarben) |
+| `DOOMFAST` | 21,28 (Bitstream `a6d4a33`, Raster) |
 
 Im Spiel ist es meist etwas schneller als in der Timedemo.
 
@@ -153,7 +159,7 @@ Im Spiel ist es meist etwas schneller als in der Timedemo.
 ## Bekannte Eigenheiten
 
 - Nur Episode 1 (Shareware). Böden und Decken sind einfarbig, 16 Farben mit Raster, wie bei
-  Doom8088ST.
+  Doom8088ST (mit Bitstream ab `08ed29c`: Mischfarben aus je zwei dieser 16 Farben).
 - Der Bildschirmrand blitzt rot oder gelb, wenn man getroffen wird oder etwas aufsammelt.
   Doom8088ST färbt dafür Farbe 0 um, wie der Atari ST seinen Rand. Das ist so gewollt.
 - Sehr langsame Mausbewegungen kommen nicht an: Der Bitstream zählt je PS/2-Meldung die

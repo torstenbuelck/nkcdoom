@@ -46,6 +46,7 @@
 
 #include "globdata.h"
 
+#include "nkc_exc.h"
 #include "nkc_perf.h"
 #include "nkc_seg.h"
 #include "nkc_timer.h"
@@ -144,12 +145,43 @@ static uint32_t c2p[4][16][2];
 /* Patchbyte → zwei gleiche Bildpunkte (V_DrawPatchNotScaled) */
 static uint16_t pixw[256];
 
+/*
+ * Mischfarben (23.12.2026, ab Andis 68020-Bitstream 08ed29c mit 512×256 bei 8 bpp; von selbst,
+ * wenn nkc_video_init den Modus erkennt, /NOMIX schaltet ab):
+ * Statt das Farbpaar eines Colormap-Bytes (oberes/unteres Halbbyte) als Schachbrett zu zeigen,
+ * geht das Byte unverändert in den Videoram, und CLUT-Eintrag h·16 + l bekommt die Mischung
+ * beider Farben – wie jWadUtil sie beim Wählen der Paare gerechnet hat (Color.blendColors:
+ * Wurzel aus dem Mittel der Quadrate). Einfarbiges (Patches, Bitebenen, Linien) schreibt
+ * Farbe i als Paar i·0x11. Gleich viele Bytes wie bisher, also gleiches Tempo.
+ */
+static int mix;
+static uint8_t stlvl[16][3];                /* ST-Farben, je 0..7 */
+static uint8_t mixv[8][8];                  /* zwei Stufen → gemischter 8-Bit-Wert */
+static uint16_t pixmul = 0x1010;            /* Farbe → zwei Bildpunkte (put_pixel, pixw) */
+
 
 /* --- Farben -------------------------------------------------------------------------- */
 
 static void set_st_color(int index, uint16_t st)
 {
 	/* ST: 0x0RGB, je 3 Bit (0..7) */
+	if (mix)
+	{
+		/* Zeile und Spalte des Paares neu: h·16 + k und k·16 + h */
+		uint8_t *c = stlvl[index];
+		c[0] = (st >> 8) & 7;
+		c[1] = (st >> 4) & 7;
+		c[2] = st & 7;
+		for (int k = 0; k < 16; k++)
+		{
+			const uint8_t *o = stlvl[k];
+			uint8_t r = mixv[c[0]][o[0]], g = mixv[c[1]][o[1]], b = mixv[c[2]][o[2]];
+			nkc_video_setrgb(index * 16 + k, r, g, b);
+			if (k != index)
+				nkc_video_setrgb(k * 16 + index, r, g, b);
+		}
+		return;
+	}
 	nkc_video_setrgb(index,
 	                 (uint8_t)(((st >> 8) & 7) * 255 / 7),
 	                 (uint8_t)(((st >> 4) & 7) * 255 / 7),
@@ -201,9 +233,29 @@ void I_SetPalette(int8_t p)
 
 /* --- Start und Ende ------------------------------------------------------------------ */
 
+static uint8_t isqrt16(uint16_t v)
+{
+	uint16_t r = 0;
+	while ((uint16_t)((r + 1) * (r + 1)) <= v && r < 255)
+		r++;
+	return (uint8_t)r;
+}
+
+
 void I_InitGraphicsHardwareSpecificCode(void)
 {
-	nkc_video_init();
+	mix = nkc_video_init(!M_CheckParm("-nomix"));
+	nkc_exc_hook_video = nkc_video_emergency;
+	if (mix)
+	{
+		pixmul = 0x1111;
+		for (int a = 0; a < 8; a++)
+			for (int b = 0; b < 8; b++)
+			{
+				uint32_t va = a * 255 / 7, vb = b * 255 / 7;
+				mixv[a][b] = isqrt16((uint16_t)((va * va + vb * vb) / 2));
+			}
+	}
 
 	const uint16_t *playpal = W_GetLumpByName("PLAYPAL");
 	for (int16_t c = 0; c < 16; c++)
@@ -219,12 +271,14 @@ void I_InitGraphicsHardwareSpecificCode(void)
 	}
 
 	for (int16_t b = 0; b < 256; b++)
-		pixw[b] = (uint16_t)(b & 15) * 0x1010;
+		pixw[b] = (uint16_t)(b & 15) * pixmul;
 
 	for (int16_t b = 0; b < 256; b++)
 	{
 		uint32_t h = b & 0xf0;
 		uint32_t l = (b << 4) & 0xf0;
+		if (mix)
+			h = l = b;                     /* Paar als ein Byte, beide Phasen gleich */
 		lut[0][b] = (h << 24) | (l << 16) | (h << 8) | l;
 		lut[1][b] = (l << 24) | (h << 16) | (l << 8) | h;
 	}
@@ -254,7 +308,7 @@ void I_InitGraphicsHardwareSpecificCode(void)
 			for (int k = 0; k < 4; k++)
 				if (n & (8 >> k))
 				{
-					uint32_t b = 0x10u << plane;
+					uint32_t b = (mix ? 0x11u : 0x10u) << plane;
 					int shift = (k & 1) ? 8 : 24;         /* Pixel 0/2 links, 1/3 rechts */
 					h[k >> 1] |= (b << shift) | (b << (shift - 8));
 				}
@@ -847,7 +901,7 @@ static inline void draw_fuzz_column(const draw_column_vars_t *dcvars)
 /* Ein Doom-Pixel: zwei Bildpunkte breit, in geraden Zeilen zwei hoch */
 static inline void put_pixel(int16_t x, int16_t y, uint8_t color)
 {
-	uint16_t v = (uint16_t)(color & 15) * 0x1010;
+	uint16_t v = (uint16_t)(color & 15) * pixmul;
 	uint16_t *p = (uint16_t *)(_s_screen + rowoff[y]) + x;
 	*p = v;
 	if (rowdbl[y])
@@ -967,7 +1021,7 @@ static void patch_check(int16_t x, int16_t y, const patch_t *patch)
 				uint8_t c = *source++;
 				if ((uint16_t)yy >= SCREENHEIGHT)
 					continue;
-				uint16_t v = (uint16_t)(c & 15) * 0x1010;
+				uint16_t v = (uint16_t)(c & 15) * pixmul;
 				const uint16_t *p = (const uint16_t *)(_s_screen + rowoff[yy]) + x;
 				patch_pixels++;
 				if (*p != v || (rowdbl[yy] && p[-WLINE] != v))

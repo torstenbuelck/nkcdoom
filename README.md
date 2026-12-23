@@ -1,6 +1,6 @@
 # Doom for the NKC – Tang Nano 20K, 68020
 
-As of 2026-12-19. (Deutsche Fassung: `LIESMICH.md`.)
+As of 2026-12-23. (Deutsche Fassung: `LIESMICH.md`.)
 
 Doom (shareware, episode 1) on the NKC system-on-chip in the Tang Nano 20K. It is based on
 **Doom8088ST** by Frenkel Smeijers (the Atari ST edition of Doom8088, GPL v2), with an NKC
@@ -19,6 +19,11 @@ by Andi, from his repository https://github.com/avg67/nkc, folder `tang_nano_20k
 version **with the HDMI fix** (commit `a6d4a33` of 2026-12-11 or later). Older builds of this
 bitstream lose the HDMI picture while Doom is running. The matching 7 MB GP is part of the
 bitstream.
+
+**Smooth colours from commit `08ed29c` (2026-12-22):** this build of the bitstream offers 512×256
+with 256 colours. Doom detects it by itself and then shows the blend of both colours instead of the
+16-colour dithering (a checkerboard of two colours) – at the same speed, with no new WAD. With
+older builds the dithering stays as before. `/NOMIX` turns the blended colours off.
 
 Other bitstreams will not work: a 68000 CPU crashes on these programs, and without 7 MB
 there is not enough memory.
@@ -62,8 +67,8 @@ Check on the NKC (on the target drive):
 
 | File | CRC |
 |---|---|
-| DOOM.68K | 82b83230 |
-| DOOMFAST.68K | f754d99d |
+| DOOM.68K | 3df69f61 |
+| DOOMFAST.68K | 1415ccd7 |
 | CRC.68K | 1300fad3 |
 | DOOMST16.W00 | 72a06df6 |
 | DOOMST16.W01 | c463d094 |
@@ -106,6 +111,7 @@ Switches start with `/` or `-`, case does not matter.
 | `/PCFX` | PC-speaker style effects instead of digital sound |
 | `/NOSOUND` | no sound |
 | `/NORAW` | keyboard in ASCII mode instead of raw (then no two keys at once) |
+| `/NOMIX` | dithering instead of blended colours (bitstream `08ed29c` or later only) |
 | `/KEYDELAY n` | ASCII mode only: hold time of the first key in ms |
 
 
@@ -144,8 +150,8 @@ Timedemo `DEMO3` with sound, on the Tang Nano with the bitstream named above:
 
 | Program | frames/s |
 |---|---|
-| `DOOM` | 16.03 |
-| `DOOMFAST` | 21.28 |
+| `DOOM` | 16.03 (bitstream `a6d4a33`, dithered), 15.96 (`08ed29c`, blended) |
+| `DOOMFAST` | 21.28 (bitstream `a6d4a33`, dithered) |
 
 In actual play it is usually a little faster than in the timedemo.
 
@@ -153,7 +159,8 @@ In actual play it is usually a little faster than in the timedemo.
 ## Known quirks
 
 - Episode 1 only (shareware). Floors and ceilings are flat-coloured, 16 colours with
-  dithering, as in Doom8088ST.
+  dithering, as in Doom8088ST (with bitstream `08ed29c` or later: blends of two of these
+  16 colours).
 - The screen border flashes red or yellow when you are hit or pick something up. Doom8088ST
   recolours colour 0 for this, the way the Atari ST colours its border. This is intended.
 - Very slow mouse movements do not register: the bitstream counts the movement divided

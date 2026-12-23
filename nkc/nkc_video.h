@@ -21,7 +21,9 @@ static inline uint8_t *nkc_video_page(int page)
 	return NKC_VRAM + (uint32_t)page * NKC_VRAM_PAGE;
 }
 
-void nkc_video_init(void);
+int  nkc_video_init(int try_8bpp);    /* 1 = 8 bpp (512×256, 256 Farben) erkannt und an */
+void nkc_video_emergency(void);       /* Ausnahme: Konsole, Reg. 15 und Farben zurück */
+void nkc_video_report(void);          /* Zeilen fürs Protokoll (CLUT 9 Bit, Reg. 15) */
 void nkc_video_shutdown(void);
 void nkc_video_show(int page);
 void nkc_video_setrgb(int index, uint8_t r, uint8_t g, uint8_t b);

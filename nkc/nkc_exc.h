@@ -8,5 +8,6 @@
 void nkc_exc_install(void);
 void nkc_exc_restore(void);
 extern void (*nkc_exc_hook)(void);   /* bei einer Ausnahme vor der Meldung (Tastatur zurück) */
+extern void (*nkc_exc_hook_video)(void);   /* ebenso, Grafikmodus zurück (8 bpp) */
 
 #endif
